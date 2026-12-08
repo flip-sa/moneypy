@@ -1,4 +1,9 @@
-# moneypy
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+    <img alt="moneypy" src="docs/assets/logo-light.svg" width="420">
+  </picture>
+</p>
 
 [![License: MIT](https://img.shields.io/github/license/flip-sa/moneypy)](LICENSE)
 [![Status: pre-alpha](https://img.shields.io/badge/status-pre--alpha-orange)](#status)
