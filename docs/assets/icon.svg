@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="moneypy">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD45A"/><stop offset="1" stop-color="#E9A900"/></linearGradient>
+    <linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2796E8"/><stop offset="1" stop-color="#1263B5"/></linearGradient>
+    <mask id="m"><rect width="200" height="200" fill="white"/><circle cx="122" cy="122" r="66" fill="black"/></mask>
+  </defs>
+  <g mask="url(#m)">
+    <circle cx="78" cy="78" r="58" fill="url(#b)"/>
+    <circle cx="78" cy="78" r="42" fill="none" stroke="#0E4E93" stroke-width="5" opacity=".6"/>
+  </g>
+  <circle cx="122" cy="122" r="58" fill="url(#g)"/>
+  <circle cx="122" cy="122" r="42" fill="none" stroke="#B57F00" stroke-width="5" opacity=".6"/>
+</svg>
