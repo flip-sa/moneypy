@@ -61,9 +61,21 @@ mod tests {
     }
 
     #[test]
+    fn kwd_has_three_decimals() {
+        let kwd = Currency::from_code("KWD").unwrap();
+        assert_eq!(kwd.decimals, 3);
+    }
+
+    #[test]
     fn yen_currency_name() {
         let yen = Currency::from_code("JPY").unwrap();
         assert_eq!(yen.name, "Yen");
+    }
+
+    #[test]
+    fn historical_currency_is_historical() {
+        let hrk = Currency::from_code("HRK").unwrap();
+        assert!(hrk.historical);
     }
 
     #[test]
