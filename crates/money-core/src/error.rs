@@ -3,4 +3,6 @@ pub enum MoneyError {
     UnknownCurrency,
     CurrencyMismatch,
     Overflow,
+    InvalidFormat,
+    TooManyDecimals,
 }

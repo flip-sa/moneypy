@@ -32,6 +32,58 @@ impl Money {
         }
     }
 
+    /// Creates a `Money` from a decimal amount written as text.
+    ///
+    /// Accepts an optional leading `-`, digits, and an optional `.` followed
+    /// by digits. Fewer decimals than the currency has are fine (`"10.5"` in
+    /// USD is 1050); more are an error, never a silent rounding.
+    ///
+    /// ```
+    /// use money_core::money::Money;
+    ///
+    /// assert_eq!(Money::parse("199.90", "USD").unwrap().minor(), 19990);
+    /// assert!(Money::parse("10.005", "USD").is_err());
+    /// ```
+    pub fn parse(text: &str, code: &str) -> Result<Money, MoneyError> {
+        let currency = Currency::from_code(code).ok_or(MoneyError::UnknownCurrency)?;
+        let decimals = currency.decimals as usize;
+
+        let (negative, number) = match text.strip_prefix('-') {
+            Some(rest) => (true, rest),
+            None => (false, text),
+        };
+
+        let (whole, fraction) = match number.split_once('.') {
+            Some((whole, fraction)) => {
+                if fraction.is_empty() {
+                    return Err(MoneyError::InvalidFormat);
+                }
+                (whole, fraction)
+            }
+            None => (number, ""),
+        };
+
+        if whole.is_empty() || !all_digits(whole) || !all_digits(fraction) {
+            return Err(MoneyError::InvalidFormat);
+        }
+        if fraction.len() > decimals {
+            return Err(MoneyError::TooManyDecimals);
+        }
+
+        let mut minor: i64 = 0;
+        let padding = "0".repeat(decimals - fraction.len());
+        for c in whole.chars().chain(fraction.chars()).chain(padding.chars()) {
+            let digit = c.to_digit(10).unwrap() as i64;
+            let signed = if negative { -digit } else { digit };
+            minor = minor
+                .checked_mul(10)
+                .and_then(|value| value.checked_add(signed))
+                .ok_or(MoneyError::Overflow)?;
+        }
+
+        Ok(Money { minor, currency })
+    }
+
     pub fn minor(&self) -> i64 {
         self.minor
     }
@@ -65,6 +117,10 @@ impl Money {
             None => Err(MoneyError::Overflow),
         }
     }
+}
+
+fn all_digits(text: &str) -> bool {
+    text.chars().all(|c| c.is_ascii_digit())
 }
 
 impl fmt::Display for Money {
@@ -222,5 +278,96 @@ mod tests {
     fn display_minimum_value() {
         let money = Money::new(i64::MIN, "USD").unwrap();
         assert_eq!(money.to_string(), "USD -92233720368547758.08");
+    }
+
+    // parse: valid input
+
+    #[test]
+    fn parse_usd() {
+        assert_eq!(Money::parse("199.90", "USD").unwrap().minor(), 19990);
+    }
+
+    #[test]
+    fn parse_fewer_decimals_than_currency() {
+        assert_eq!(Money::parse("10.5", "USD").unwrap().minor(), 1050);
+    }
+
+    #[test]
+    fn parse_without_decimal_point() {
+        assert_eq!(Money::parse("10", "USD").unwrap().minor(), 1000);
+    }
+
+    #[test]
+    fn parse_negative() {
+        assert_eq!(Money::parse("-5.00", "USD").unwrap().minor(), -500);
+    }
+
+    #[test]
+    fn parse_jpy() {
+        assert_eq!(Money::parse("1050", "JPY").unwrap().minor(), 1050);
+    }
+
+    #[test]
+    fn parse_kwd() {
+        assert_eq!(Money::parse("1.234", "KWD").unwrap().minor(), 1234);
+    }
+
+    #[test]
+    fn parse_minimum_value() {
+        let money = Money::parse("-92233720368547758.08", "USD").unwrap();
+        assert_eq!(money.minor(), i64::MIN);
+    }
+
+    #[test]
+    fn parse_then_display_round_trips() {
+        let money = Money::parse("199.90", "USD").unwrap();
+        assert_eq!(money.to_string(), "USD 199.90");
+    }
+
+    // parse: invalid input
+
+    #[test]
+    fn parse_too_many_decimals_is_error() {
+        assert_eq!(
+            Money::parse("10.005", "USD"),
+            Err(MoneyError::TooManyDecimals)
+        );
+    }
+
+    #[test]
+    fn parse_decimals_in_jpy_is_error() {
+        assert_eq!(
+            Money::parse("10.5", "JPY"),
+            Err(MoneyError::TooManyDecimals)
+        );
+    }
+
+    #[test]
+    fn parse_invalid_formats_are_errors() {
+        for text in [
+            "", "abc", "10.", ".5", "1,50", "--5", "-", "1.2.3", "+5", " 10", "١٢",
+        ] {
+            assert_eq!(
+                Money::parse(text, "USD"),
+                Err(MoneyError::InvalidFormat),
+                "input: {text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn parse_unknown_currency_is_error() {
+        assert_eq!(
+            Money::parse("199.90", "XYZ"),
+            Err(MoneyError::UnknownCurrency)
+        );
+    }
+
+    #[test]
+    fn parse_overflow_is_error() {
+        assert_eq!(
+            Money::parse("92233720368547758.08", "USD"),
+            Err(MoneyError::Overflow)
+        );
     }
 }
