@@ -38,6 +38,32 @@ impl Money {
     pub fn currency(&self) -> Currency {
         self.currency
     }
+
+    pub fn checked_add(self, other: Money) -> Result<Money, MoneyError> {
+        if self.currency != other.currency {
+            return Err(MoneyError::CurrencyMismatch);
+        }
+        match self.minor.checked_add(other.minor) {
+            Some(minor) => Ok(Money {
+                minor,
+                currency: self.currency,
+            }),
+            None => Err(MoneyError::Overflow),
+        }
+    }
+
+    pub fn checked_sub(self, other: Money) -> Result<Money, MoneyError> {
+        if self.currency != other.currency {
+            return Err(MoneyError::CurrencyMismatch);
+        }
+        match self.minor.checked_sub(other.minor) {
+            Some(minor) => Ok(Money {
+                minor,
+                currency: self.currency,
+            }),
+            None => Err(MoneyError::Overflow),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -74,5 +100,57 @@ mod tests {
         let money = Money::new(1050, "JPY").unwrap();
         assert_eq!(money.minor(), 1050);
         assert_eq!(money.currency().decimals, 0);
+    }
+
+    #[test]
+    fn add_same_currency() {
+        let a = Money::new(1050, "USD").unwrap();
+        let b = Money::new(200, "USD").unwrap();
+        let sum = a.checked_add(b).unwrap();
+        assert_eq!(sum.minor(), 1250);
+    }
+
+    #[test]
+    fn add_different_currencies_is_error() {
+        let usd = Money::new(1050, "USD").unwrap();
+        let jpy = Money::new(200, "JPY").unwrap();
+        assert_eq!(usd.checked_add(jpy), Err(MoneyError::CurrencyMismatch));
+    }
+
+    #[test]
+    fn add_overflow_is_error() {
+        let max = Money::new(i64::MAX, "USD").unwrap();
+        let one = Money::new(1, "USD").unwrap();
+        assert_eq!(max.checked_add(one), Err(MoneyError::Overflow));
+    }
+
+    #[test]
+    fn sub_same_currency() {
+        let a = Money::new(1050, "USD").unwrap();
+        let b = Money::new(200, "USD").unwrap();
+        let difference = a.checked_sub(b).unwrap();
+        assert_eq!(difference.minor(), 850);
+    }
+
+    #[test]
+    fn sub_can_go_negative() {
+        let a = Money::new(300, "USD").unwrap();
+        let b = Money::new(500, "USD").unwrap();
+        let difference = a.checked_sub(b).unwrap();
+        assert_eq!(difference.minor(), -200);
+    }
+
+    #[test]
+    fn sub_different_currencies_is_error() {
+        let usd = Money::new(1050, "USD").unwrap();
+        let jpy = Money::new(200, "JPY").unwrap();
+        assert_eq!(usd.checked_sub(jpy), Err(MoneyError::CurrencyMismatch));
+    }
+
+    #[test]
+    fn sub_overflow_is_error() {
+        let min = Money::new(i64::MIN, "USD").unwrap();
+        let one = Money::new(1, "USD").unwrap();
+        assert_eq!(min.checked_sub(one), Err(MoneyError::Overflow));
     }
 }
