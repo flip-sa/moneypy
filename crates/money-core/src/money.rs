@@ -1,5 +1,6 @@
 use crate::currency::Currency;
 use crate::error::MoneyError;
+use std::fmt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Money {
@@ -63,6 +64,33 @@ impl Money {
             }),
             None => Err(MoneyError::Overflow),
         }
+    }
+}
+
+impl fmt::Display for Money {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let code = self.currency.code;
+        let decimals = self.currency.decimals as u32;
+
+        if decimals == 0 {
+            return write!(f, "{} {}", code, self.minor);
+        }
+
+        let sign = if self.minor < 0 { "-" } else { "" };
+        let abs = self.minor.unsigned_abs();
+        let divisor = 10_u64.pow(decimals);
+        let whole = abs / divisor;
+        let fraction = abs % divisor;
+
+        write!(
+            f,
+            "{} {}{}.{:0width$}",
+            code,
+            sign,
+            whole,
+            fraction,
+            width = decimals as usize
+        )
     }
 }
 
@@ -152,5 +180,47 @@ mod tests {
         let min = Money::new(i64::MIN, "USD").unwrap();
         let one = Money::new(1, "USD").unwrap();
         assert_eq!(min.checked_sub(one), Err(MoneyError::Overflow));
+    }
+
+    #[test]
+    fn display_shows_code_and_amount() {
+        let money = Money::new(1050, "JPY").unwrap();
+        assert_eq!(format!("{}", money), "JPY 1050");
+    }
+
+    #[test]
+    fn display_usd() {
+        let money = Money::new(19990, "USD").unwrap();
+        assert_eq!(money.to_string(), "USD 199.90");
+    }
+
+    #[test]
+    fn display_kwd_three_decimals() {
+        let money = Money::new(1234, "KWD").unwrap();
+        assert_eq!(money.to_string(), "KWD 1.234");
+    }
+
+    #[test]
+    fn display_pads_fraction_with_zeros() {
+        let money = Money::new(5, "USD").unwrap();
+        assert_eq!(money.to_string(), "USD 0.05");
+    }
+
+    #[test]
+    fn display_negative() {
+        let money = Money::new(-500, "USD").unwrap();
+        assert_eq!(money.to_string(), "USD -5.00");
+    }
+
+    #[test]
+    fn display_negative_below_one() {
+        let money = Money::new(-50, "USD").unwrap();
+        assert_eq!(money.to_string(), "USD -0.50");
+    }
+
+    #[test]
+    fn display_minimum_value() {
+        let money = Money::new(i64::MIN, "USD").unwrap();
+        assert_eq!(money.to_string(), "USD -92233720368547758.08");
     }
 }
