@@ -5,4 +5,5 @@ pub enum MoneyError {
     Overflow,
     InvalidFormat,
     TooManyDecimals,
+    DivisionByZero,
 }
