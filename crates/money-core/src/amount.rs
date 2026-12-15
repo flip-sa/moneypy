@@ -1,6 +1,6 @@
 use crate::currency::Currency;
 use crate::error::MoneyError;
-use crate::money::Money;
+use crate::money::{Money, all_digits};
 use crate::rounding::Rounding;
 use num_bigint::BigInt;
 use num_rational::BigRational;
@@ -35,6 +35,26 @@ impl Amount {
         }
         Ok(Amount {
             value: &self.value / BigRational::from_integer(BigInt::from(divisor)),
+            currency: self.currency,
+        })
+    }
+
+    /// Multiplies by an exact decimal factor written as text, such as a fee
+    /// rate (`"0.029"`), an interest rate or an exchange rate.
+    ///
+    /// The factor is never rounded: `"0.029"` is exactly 29/1000.
+    ///
+    /// ```
+    /// use money_core::money::Money;
+    /// use money_core::rounding::Rounding;
+    ///
+    /// let price = Money::new(19990, "USD").unwrap(); // USD 199.90
+    /// let fee = price.to_amount().mul_decimal("0.029").unwrap(); // 579.71 cents
+    /// assert_eq!(fee.to_money(Rounding::HalfUp).unwrap().minor(), 580);
+    /// ```
+    pub fn mul_decimal(&self, factor: &str) -> Result<Amount, MoneyError> {
+        Ok(Amount {
+            value: &self.value * parse_decimal(factor)?,
             currency: self.currency,
         })
     }
@@ -87,6 +107,31 @@ impl Amount {
         let minor = i64::try_from(minor).map_err(|_| MoneyError::Overflow)?;
         Money::new(minor, self.currency.code)
     }
+}
+
+/// Reads a decimal written as text into an exact fraction: "0.029" → 29/1000.
+fn parse_decimal(text: &str) -> Result<BigRational, MoneyError> {
+    let (negative, number) = match text.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, text),
+    };
+    let (whole, fraction) = match number.split_once('.') {
+        Some((whole, fraction)) => (whole, fraction),
+        None => (number, ""),
+    };
+    let has_point = number.contains('.');
+    if whole.is_empty()
+        || (has_point && fraction.is_empty())
+        || !all_digits(whole)
+        || !all_digits(fraction)
+    {
+        return Err(MoneyError::InvalidFormat);
+    }
+
+    let digits: BigInt = format!("{whole}{fraction}").parse().unwrap();
+    let scale = BigInt::from(10).pow(fraction.len() as u32);
+    let value = BigRational::new(digits, scale);
+    Ok(if negative { -value } else { value })
 }
 
 impl Money {
@@ -211,5 +256,53 @@ mod tests {
         let money = jpy.to_money(Rounding::HalfEven).unwrap();
         assert_eq!(money.currency().code, "JPY");
         assert_eq!(money.minor(), 333);
+    }
+
+    // mul_decimal
+
+    #[test]
+    fn fee_on_a_price() {
+        let fee = usd(19990).to_amount().mul_decimal("0.029").unwrap();
+        assert!(!fee.is_whole());
+        assert_eq!(fee.to_money(Rounding::HalfUp).unwrap().minor(), 580);
+        assert_eq!(fee.to_money(Rounding::Down).unwrap().minor(), 579);
+    }
+
+    #[test]
+    fn factor_is_exact() {
+        // 0.1 * 3 is exactly 0.3: no float error
+        let amount = usd(1000).to_amount().mul_decimal("0.1").unwrap().mul(3);
+        assert_eq!(amount, usd(300).to_amount());
+    }
+
+    #[test]
+    fn whole_and_negative_factors() {
+        let doubled = usd(1050).to_amount().mul_decimal("2").unwrap();
+        assert_eq!(doubled, usd(2100).to_amount());
+        let negated = usd(1050).to_amount().mul_decimal("-1").unwrap();
+        assert_eq!(negated, usd(-1050).to_amount());
+    }
+
+    #[test]
+    fn long_factor_is_not_rounded() {
+        // an exchange rate with many decimals stays exact
+        let sek = usd(19990)
+            .to_amount()
+            .mul_decimal("10.4372")
+            .unwrap()
+            .to_money(Rounding::HalfEven)
+            .unwrap();
+        assert_eq!(sek.minor(), 208640);
+    }
+
+    #[test]
+    fn invalid_factor_is_error() {
+        for text in ["", "abc", "0,029", "1.", ".5", "--1", "1e3", " 1"] {
+            assert_eq!(
+                usd(100).to_amount().mul_decimal(text),
+                Err(MoneyError::InvalidFormat),
+                "input: {text:?}"
+            );
+        }
     }
 }

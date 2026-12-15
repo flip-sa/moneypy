@@ -119,7 +119,7 @@ impl Money {
     }
 }
 
-fn all_digits(text: &str) -> bool {
+pub(crate) fn all_digits(text: &str) -> bool {
     text.chars().all(|c| c.is_ascii_digit())
 }
 
